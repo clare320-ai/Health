@@ -1,0 +1,10 @@
+{
+  "name": "每日營養與熱量紀錄",
+  "short_name": "營養紀錄",
+  "description": "跨裝置熱量、三大營養素、糖鈣鐵與體重追蹤工具",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#1b6b53",
+  "lang": "zh-TW"
+}

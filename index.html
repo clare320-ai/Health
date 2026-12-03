@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>每日營養與熱量紀錄</title>
+  <meta name="theme-color" content="#1b6b53" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>每日營養與熱量紀錄</span>
+      </div>
+      <button id="syncStatusBtn" class="sync-badge" title="點擊同步或設定雲端連線">
+        <span class="sync-dot"></span>
+        <span id="syncStatusText">本機模式</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ========== 分頁 1：今日紀錄 ========== -->
+    <section id="tab-today" class="tab-panel active">
+      <div class="date-bar">
+        <div class="date-controls">
+          <button id="prevDayBtn" class="btn btn-icon" aria-label="前一天">◀</button>
+          <input id="currentDateInput" type="date" class="date-input" />
+          <button id="nextDayBtn" class="btn btn-icon" aria-label="後一天">▶</button>
+          <button id="todayBtn" class="btn btn-sm btn-soft">今天</button>
+        </div>
+        <button id="openAddModalBtn" class="btn btn-primary">+ 新增飲食</button>
+      </div>
+
+      <!-- 熱量與三大營養素總覽 -->
+      <div class="card">
+        <div class="summary-hero">
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 140 140">
+              <circle class="ring-bg" cx="70" cy="70" r="56"></circle>
+              <circle id="kcalRingFg" class="ring-fg" cx="70" cy="70" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86"></circle>
+            </svg>
+            <div class="ring-center">
+              <div id="sumKcal" class="ring-kcal">0</div>
+              <div id="sumKcalSub" class="ring-sub">目標 1800 kcal</div>
+              <div id="sumKcalRemain" class="ring-sub">剩餘 1800</div>
+            </div>
+          </div>
+
+          <div class="macro-bars">
+            <div>
+              <div class="bar-row-head">
+                <strong>蛋白質</strong>
+                <span id="sumProteinText">0 / 110 g</span>
+              </div>
+              <div class="bar-track"><div id="barProtein" class="bar-fill" style="width:0%;background:var(--protein)"></div></div>
+            </div>
+            <div>
+              <div class="bar-row-head">
+                <strong>碳水化合物</strong>
+                <span id="sumCarbsText">0 / 200 g</span>
+              </div>
+              <div class="bar-track"><div id="barCarbs" class="bar-fill" style="width:0%;background:var(--carbs)"></div></div>
+            </div>
+            <div>
+              <div class="bar-row-head">
+                <strong>脂肪</strong>
+                <span id="sumFatText">0 / 60 g</span>
+              </div>
+              <div class="bar-track"><div id="barFat" class="bar-fill" style="width:0%;background:var(--fat)"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 糖、鈣、鐵重點卡片 -->
+        <div class="grid-3" style="margin-top:14px;">
+          <div id="cardSugar" class="micro-card">
+            <div class="micro-head">
+              <span>糖（上限）</span>
+              <span id="sugarPct">0%</span>
+            </div>
+            <div id="sumSugar" class="micro-val">0 g</div>
+            <div class="bar-track"><div id="barSugar" class="bar-fill" style="width:0%;background:var(--sugar-ok)"></div></div>
+            <div id="sugarTargetText" class="micro-sub" style="margin-top:4px;">上限 45 g</div>
+          </div>
+
+          <div class="micro-card">
+            <div class="micro-head">
+              <span>鈣（達標）</span>
+              <span id="calciumPct">0%</span>
+            </div>
+            <div id="sumCalcium" class="micro-val">0 mg</div>
+            <div class="bar-track"><div id="barCalcium" class="bar-fill" style="width:0%;background:var(--calcium)"></div></div>
+            <div id="calciumTargetText" class="micro-sub" style="margin-top:4px;">目標 1000 mg</div>
+          </div>
+
+          <div class="micro-card">
+            <div class="micro-head">
+              <span>鐵（達標）</span>
+              <span id="ironPct">0%</span>
+            </div>
+            <div id="sumIron" class="micro-val">0 mg</div>
+            <div class="bar-track"><div id="barIron" class="bar-fill" style="width:0%;background:var(--iron)"></div></div>
+            <div id="ironTargetText" class="micro-sub" style="margin-top:4px;">目標 15 mg</div>
+          </div>
+        </div>
+
+        <div id="missingMicroNotice" class="notice" style="display:none;"></div>
+      </div>
+
+      <!-- 今日體重快記 -->
+      <div class="card">
+        <div class="weight-bar">
+          <div>
+            <strong>今日體重紀錄</strong>
+            <div id="weightDiffHint" class="muted">尚未填寫今日體重</div>
+          </div>
+          <div class="weight-input-group">
+            <input id="dailyWeightInput" type="number" step="0.1" min="20" max="250" placeholder="例如 62.5" style="width:110px;" />
+            <span class="muted">kg</span>
+            <button id="saveWeightBtn" class="btn btn-soft btn-sm">儲存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 一句話估算 -->
+      <div class="card ai-box">
+        <div class="card-title">
+          <span>AI 一句話估算餐點</span>
+          <span class="tag tag-ai">Gemini 拆解預覽</span>
+        </div>
+        <div class="ai-input-row">
+          <select id="aiMealSelect" style="width:auto;min-width:92px;">
+            <option value="breakfast">早餐</option>
+            <option value="lunch" selected>午餐</option>
+            <option value="dinner">晚餐</option>
+            <option value="snack">點心</option>
+          </select>
+          <input id="aiPromptInput" type="text" placeholder="例：一碗滷肉飯加燙青菜、一杯微糖鮮奶茶" />
+          <button id="aiEstimateBtn" class="btn btn-primary">AI 估算</button>
+        </div>
+        <div class="muted" style="margin-top:6px;">
+          估算結果會先跳出可編輯預覽卡片，確認份量與糖／鈣／鐵數字無誤後再加入紀錄。
+        </div>
+      </div>
+
+      <!-- 四餐明細 -->
+      <div id="mealSections"></div>
+    </section>
+
+    <!-- ========== 分頁 2：常吃組合與自訂食物 ========== -->
+    <section id="tab-library" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>我的常吃組合</span>
+          <button id="openNewComboBtn" class="btn btn-primary btn-sm">+ 建立組合</button>
+        </div>
+        <div class="muted" style="margin-bottom:10px;">
+          把固定早餐或常買的超商套餐存成一組，一鍵加入當日指定餐別。
+        </div>
+        <div id="comboList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>自訂食物（包裝營養標示）</span>
+          <button id="openNewCustomBtn" class="btn btn-soft btn-sm">+ 新增自訂食物</button>
+        </div>
+        <div class="muted" style="margin-bottom:10px;">
+          直接照超商食品或自煮食譜的營養標示建檔，會出現在食物搜尋最上方。
+        </div>
+        <div id="customFoodList"></div>
+      </div>
+    </section>
+
+    <!-- ========== 分頁 3：趨勢與體重 ========== -->
+    <section id="tab-trends" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>統計區間</span>
+          <div style="display:flex;gap:6px;">
+            <button id="range7Btn" class="btn btn-sm btn-primary">近 7 天</button>
+            <button id="range30Btn" class="btn btn-sm">近 30 天</button>
+          </div>
+        </div>
+        <div id="trendStatsGrid" class="grid-3"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>每日熱量攝取 vs 體重變化</span></div>
+        <div class="chart-box"><canvas id="kcalWeightChart"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>糖、鈣、鐵 每日攝取趨勢</span></div>
+        <div class="chart-box"><canvas id="microChart"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>資料匯出與備份</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button id="exportEntriesCsvBtn" class="btn btn-soft btn-sm">匯出飲食紀錄 CSV</button>
+          <button id="exportWeightsCsvBtn" class="btn btn-soft btn-sm">匯出體重紀錄 CSV</button>
+          <button id="exportJsonBtn" class="btn btn-sm">完整備份 JSON</button>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            還原 JSON 備份
+            <input id="importJsonInput" type="file" accept="application/json" style="display:none;" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 分頁 4：TDEE 試算與雲端同步設定 ========== -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>TDEE 與每日目標試算</span>
+          <span class="tag">Mifflin-St Jeor + 國人 DRIs</span>
+        </div>
+        <div class="form-grid">
+          <div>
+            <label class="field-label">性別</label>
+            <select id="tdeeSex">
+              <option value="female">女性</option>
+              <option value="male">男性</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">年齡（歲）</label>
+            <input id="tdeeAge" type="number" min="10" max="100" value="32" />
+          </div>
+          <div>
+            <label class="field-label">身高（cm）</label>
+            <input id="tdeeHeight" type="number" step="0.5" min="100" max="230" value="162" />
+          </div>
+          <div>
+            <label class="field-label">體重（kg）</label>
+            <input id="tdeeWeight" type="number" step="0.1" min="25" max="220" value="58" />
+          </div>
+          <div>
+            <label class="field-label">活動量等級</label>
+            <select id="tdeeActivity">
+              <option value="1.2">久坐（幾乎無運動 ×1.2）</option>
+              <option value="1.375" selected>輕度活動（每週運動 1-3 天 ×1.375）</option>
+              <option value="1.55">中度活動（每週運動 3-5 天 ×1.55）</option>
+              <option value="1.725">高度活動（每週運動 6-7 天 ×1.725）</option>
+              <option value="1.9">極高活動（體力勞動／高強度訓練 ×1.9）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">目標模式</label>
+            <select id="tdeeGoalMode">
+              <option value="-300">溫和減脂（TDEE -300 kcal）</option>
+              <option value="-500">積極減脂（TDEE -500 kcal）</option>
+              <option value="0" selected>維持體重（TDEE）</option>
+              <option value="250">溫和增肌（TDEE +250 kcal）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">三大營養素比例</label>
+            <select id="tdeeMacroPreset">
+              <option value="balanced" selected>均衡（蛋白 20% / 脂肪 30% / 碳水 50%）</option>
+              <option value="high_protein">高蛋白減脂（蛋白 30% / 脂肪 25% / 碳水 45%）</option>
+              <option value="low_carb">溫和減醣（蛋白 25% / 脂肪 35% / 碳水 40%）</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tdeeResultBox" class="micro-card" style="margin-top:12px;">
+          <div id="tdeeCalcSummary" style="font-size:0.9rem;font-weight:700;"></div>
+          <div id="tdeeCalcDetail" class="muted" style="margin-top:4px;"></div>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="applyTdeeBtn" class="btn btn-primary btn-sm">套用試算結果為每日目標</button>
+          <button id="syncLatestWeightToTdeeBtn" class="btn btn-sm">帶入最新體重紀錄</button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+        <div class="card-title"><span>每日目標數值（可手動覆寫）</span></div>
+        <div class="form-grid">
+          <div><label class="field-label">熱量目標 (kcal)</label><input id="goalKcal" type="number" /></div>
+          <div><label class="field-label">蛋白質 (g)</label><input id="goalProtein" type="number" /></div>
+          <div><label class="field-label">碳水 (g)</label><input id="goalCarbs" type="number" /></div>
+          <div><label class="field-label">脂肪 (g)</label><input id="goalFat" type="number" /></div>
+          <div><label class="field-label">糖上限 (g)</label><input id="goalSugar" type="number" /></div>
+          <div><label class="field-label">鈣目標 (mg)</label><input id="goalCalcium" type="number" /></div>
+          <div><label class="field-label">鐵目標 (mg)</label><input id="goalIron" type="number" step="0.5" /></div>
+        </div>
+        <div style="margin-top:10px;">
+          <button id="saveGoalsBtn" class="btn btn-primary btn-sm">儲存目標設定</button>
+        </div>
+      </div>
+
+      <!-- Google Apps Script 跨裝置同步設定 -->
+      <div class="card">
+        <div class="card-title">
+          <span>Google Sheets 跨裝置同步 &amp; AI 連線</span>
+          <span id="cloudConfigBadge" class="tag">未設定</span>
+        </div>
+        <div class="muted" style="margin-bottom:10px;">
+          填入你部署的 Google Apps Script Web App 網址與自訂通行碼（PIN），即可跨裝置同步飲食／體重紀錄，並啟用安全代理的 Gemini AI 一句話估算。
+        </div>
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div>
+            <label class="field-label">Google Apps Script Web App URL</label>
+            <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div>
+            <label class="field-label">個人通行碼（PIN / Access Token）</label>
+            <input id="gasPinInput" type="password" placeholder="你在 GAS Script Properties 設定的 APP_PIN" />
+          </div>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;">
+          <button id="saveCloudBtn" class="btn btn-primary btn-sm">儲存連線設定</button>
+          <button id="testCloudBtn" class="btn btn-soft btn-sm">測試連線</button>
+          <button id="syncNowBtn" class="btn btn-sm">立即雙向同步</button>
+        </div>
+        <div id="cloudLogMsg" class="muted" style="margin-top:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部導覽 -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="today"><span class="nav-icon">🍽️</span><span>今日紀錄</span></button>
+    <button class="nav-btn" data-tab="library"><span class="nav-icon">⭐</span><span>常吃／自訂</span></button>
+    <button class="nav-btn" data-tab="trends"><span class="nav-icon">📈</span><span>趨勢體重</span></button>
+    <button class="nav-btn" data-tab="settings"><span class="nav-icon">⚙️</span><span>TDEE／同步</span></button>
+  </nav>
+
+  <!-- ========== 彈窗 1：搜尋資料庫新增飲食 ========== -->
+  <div id="addFoodModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>新增飲食紀錄</h3>
+        <button class="btn btn-sm" data-close-modal="addFoodModal">關閉</button>
+      </div>
+
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div>
+          <label class="field-label">餐別</label>
+          <select id="addMealSelect">
+            <option value="breakfast">早餐</option>
+            <option value="lunch">午餐</option>
+            <option value="dinner">晚餐</option>
+            <option value="snack">點心</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">來源篩選</label>
+          <select id="searchSourceFilter">
+            <option value="all">全部（優先常見精選與自訂）</option>
+            <option value="custom">僅自訂食物</option>
+            <option value="pop">僅常見精選</option>
+            <option value="tfda">僅 TFDA（完整糖鈣鐵）</option>
+          </select>
+        </div>
+      </div>
+
+      <input id="foodSearchInput" type="text" placeholder="輸入關鍵字搜尋，例如：白飯、雞胸肉、無糖豆漿、茶葉蛋..." />
+      <div id="foodSearchMeta" class="muted" style="margin-top:5px;">資料庫載入中...</div>
+      <div id="foodSearchResults" class="search-results"></div>
+
+      <!-- 選中後的份量調整區 -->
+      <div id="selectedFoodPanel" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong id="selFoodName"></strong>
+          <span id="selFoodSourceTag" class="tag"></span>
+        </div>
+        <div id="portionChips" class="portion-chips"></div>
+        <div class="form-grid" style="align-items:end;">
+          <div>
+            <label class="field-label">克數（g / ml）</label>
+            <input id="selFoodGrams" type="number" min="1" step="1" value="100" />
+          </div>
+          <div>
+            <button id="confirmAddFoodBtn" class="btn btn-primary" style="width:100%;">加入紀錄</button>
+          </div>
+        </div>
+        <div id="selFoodPreview" class="micro-card" style="margin-top:10px;font-size:0.84rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 彈窗 2：AI 估算預覽與編輯 ========== -->
+  <div id="aiPreviewModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>AI 估算結果預覽（可先微調）</h3>
+        <button class="btn btn-sm" data-close-modal="aiPreviewModal">關閉</button>
+      </div>
+      <div id="aiPreviewMeta" class="muted" style="margin-bottom:10px;"></div>
+      <div id="aiPreviewList"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn" data-close-modal="aiPreviewModal">取消</button>
+        <button id="confirmAiAddBtn" class="btn btn-primary">確認加入當日紀錄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 彈窗 3：新增自訂食物 ========== -->
+  <div id="customFoodModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>新增自訂食物（包裝標示／食譜）</h3>
+        <button class="btn btn-sm" data-close-modal="customFoodModal">關閉</button>
+      </div>
+      <div class="form-grid">
+        <div style="grid-column:1 / -1;">
+          <label class="field-label">食物名稱</label>
+          <input id="cfName" type="text" placeholder="例：超商無糖高纖豆漿" />
+        </div>
+        <div><label class="field-label">每份重量 (g/ml)</label><input id="cfGrams" type="number" value="100" /></div>
+        <div><label class="field-label">每份熱量 (kcal)</label><input id="cfKcal" type="number" step="0.1" /></div>
+        <div><label class="field-label">蛋白質 (g)</label><input id="cfProtein" type="number" step="0.1" /></div>
+        <div><label class="field-label">碳水 (g)</label><input id="cfCarbs" type="number" step="0.1" /></div>
+        <div><label class="field-label">脂肪 (g)</label><input id="cfFat" type="number" step="0.1" /></div>
+        <div><label class="field-label">糖 (g，無資料可留空)</label><input id="cfSugar" type="number" step="0.1" /></div>
+        <div><label class="field-label">鈣 (mg，無資料可留空)</label><input id="cfCalcium" type="number" step="0.1" /></div>
+        <div><label class="field-label">鐵 (mg，無資料可留空)</label><input id="cfIron" type="number" step="0.1" /></div>
+      </div>
+      <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" data-close-modal="customFoodModal">取消</button>
+        <button id="saveCustomFoodBtn" class="btn btn-primary">儲存自訂食物</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 彈窗 4：建立常吃組合 ========== -->
+  <div id="comboModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>建立常吃組合</h3>
+        <button class="btn btn-sm" data-close-modal="comboModal">關閉</button>
+      </div>
+      <div class="muted" style="margin-bottom:8px;">
+        直接從目前選取日期的某個餐別打包存成「常吃組合」，省去重複輸入！
+      </div>
+      <div class="form-grid">
+        <div>
+          <label class="field-label">組合名稱</label>
+          <input id="comboNameInput" type="text" placeholder="例：平日固定早餐" />
+        </div>
+        <div>
+          <label class="field-label">從目前日期的哪一餐打包？</label>
+          <select id="comboSourceMeal">
+            <option value="breakfast">早餐</option>
+            <option value="lunch">午餐</option>
+            <option value="dinner">晚餐</option>
+            <option value="snack">點心</option>
+          </select>
+        </div>
+      </div>
+      <div id="comboPreviewText" class="micro-card" style="margin-top:10px;font-size:0.84rem;"></div>
+      <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" data-close-modal="comboModal">取消</button>
+        <button id="saveComboBtn" class="btn btn-primary">儲存組合</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
