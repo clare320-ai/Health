@@ -17,12 +17,12 @@
     low_carb: { p: 0.25, f: 0.35, c: 0.4 },
   };
 
-  let foodDb = [];
-  let selectedFood = null;
   let aiDraftItems = [];
+  let aiDraftSources = [];
   let trendDays = 7;
   let kcalWeightChart = null;
   let microChart = null;
+  let microChart2 = null;
   let syncTimer = null;
 
   const todayStr = () => {
@@ -43,13 +43,12 @@
 
   const round1 = (n) => (n === null || n === undefined || Number.isNaN(Number(n)) ? null : Math.round(Number(n) * 10) / 10);
   const round2 = (n) => (n === null || n === undefined || Number.isNaN(Number(n)) ? null : Math.round(Number(n) * 100) / 100);
-  const fmtVal = (v, unit = "") => (v === null || v === undefined ? "—" : `${v}${unit ? " " + unit : ""}`);
+  const fmtVal = (v, unit = "") => (v === null || v === undefined || v === "" ? "—" : `${v}${unit ? " " + unit : ""}`);
 
   function defaultState() {
     return {
-      entries: [], // {id, date, meal, name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, source, deleted?, updatedAt}
+      entries: [], // {id, date, meal, name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source, deleted?, updatedAt}
       weights: {}, // { "YYYY-MM-DD": { value: 60.5, updatedAt: ms } }
-      customFoods: [], // {id, n, a, c, s, pop, k, p, f, cb, sg, ca, fe, baseGrams, updatedAt, deleted?}
       combos: [], // {id, name, items: [...], updatedAt, deleted?}
       profile: {
         sex: "female",
@@ -68,6 +67,9 @@
         sugar: 45,
         calcium: 1000,
         iron: 15,
+        magnesium: 320,
+        vitaminC: 100,
+        vitaminB: 100,
       },
       updatedAt: Date.now(),
     };
@@ -135,53 +137,6 @@
     document.getElementById(id).classList.remove("open");
   }
 
-  // ========== 載入食品資料庫 ==========
-  async function loadFoodDatabase() {
-    const metaEl = document.getElementById("foodSearchMeta");
-    try {
-      const res = await fetch("./data/foods.json");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      foodDb = data.items || [];
-      metaEl.textContent = `已載入 ${foodDb.length.toLocaleString()} 筆台灣食品資料（TFDA 2025 + 營養誌精選）`;
-      renderSearchResults();
-    } catch (err) {
-      metaEl.textContent = `無法載入 ./data/foods.json（若直接雙擊本機檔案請透過簡易伺服器或 GitHub Pages 開啟）。仍可使用自訂食物與 AI 估算。`;
-      console.warn(err);
-    }
-  }
-
-  // ========== 份量快選建議 ==========
-  function getPortionPresets(food) {
-    const name = (food.n || "") + " " + (food.c || "");
-    if (food.baseGrams && food.baseGrams !== 100) {
-      return [
-        { label: `1 份 (${food.baseGrams}g)`, g: food.baseGrams },
-        { label: `半份 (${Math.round(food.baseGrams / 2)}g)`, g: Math.round(food.baseGrams / 2) },
-        { label: "100g", g: 100 },
-      ];
-    }
-    if (/蛋/.test(name)) {
-      return [{ label: "1 顆 (55g)", g: 55 }, { label: "2 顆 (110g)", g: 110 }, { label: "100g", g: 100 }];
-    }
-    if (/飯|粥|麵|冬粉|米粉|燕麥|穀物/.test(name)) {
-      return [{ label: "半碗 (80g)", g: 80 }, { label: "1 碗 (160g)", g: 160 }, { label: "大碗 (220g)", g: 220 }, { label: "100g", g: 100 }];
-    }
-    if (/吐司|麵包|饅頭/.test(name)) {
-      return [{ label: "1 片/半顆 (50g)", g: 50 }, { label: "2 片/1 顆 (100g)", g: 100 }];
-    }
-    if (/奶|豆漿|茶|咖啡|飲|汁|優酪乳/.test(name)) {
-      return [{ label: "1 杯 (240ml)", g: 240 }, { label: "超商瓶 (400ml)", g: 400 }, { label: "手搖大杯 (650ml)", g: 650 }, { label: "100ml", g: 100 }];
-    }
-    if (/肉|魚|蝦|雞|豬|牛|豆腐|豆干/.test(name)) {
-      return [{ label: "半份 (50g)", g: 50 }, { label: "1 份掌心 (100g)", g: 100 }, { label: "大份 (150g)", g: 150 }];
-    }
-    if (/蔬菜|水果/.test(name)) {
-      return [{ label: "1 份 (100g)", g: 100 }, { label: "1 盤/大份 (150g)", g: 150 }, { label: "半份 (50g)", g: 50 }];
-    }
-    return [{ label: "50g", g: 50 }, { label: "100g", g: 100 }, { label: "150g", g: 150 }, { label: "200g", g: 200 }];
-  }
-
   // ========== 渲染今日儀表板 ==========
   function getDayEntries(dateStr) {
     return state.entries.filter((e) => !e.deleted && e.date === dateStr);
@@ -193,8 +148,8 @@
     const g = state.goals;
 
     let kcal = 0, protein = 0, carbs = 0, fat = 0;
-    let sugar = 0, calcium = 0, iron = 0;
-    let missSugar = 0, missCa = 0, missFe = 0;
+    let sugar = 0, calcium = 0, iron = 0, magnesium = 0, vitC = 0, vitB = 0;
+    let missSugar = 0, missCa = 0, missFe = 0, missMg = 0, missC = 0, missB = 0;
 
     for (const e of entries) {
       kcal += Number(e.kcal) || 0;
@@ -210,6 +165,15 @@
 
       if (e.iron === null || e.iron === undefined || e.iron === "") missFe++;
       else iron += Number(e.iron) || 0;
+
+      if (e.magnesium === null || e.magnesium === undefined || e.magnesium === "") missMg++;
+      else magnesium += Number(e.magnesium) || 0;
+
+      if (e.vitaminC === null || e.vitaminC === undefined || e.vitaminC === "") missC++;
+      else vitC += Number(e.vitaminC) || 0;
+
+      if (e.vitaminB === null || e.vitaminB === undefined || e.vitaminB === "") missB++;
+      else vitB += Number(e.vitaminB) || 0;
     }
 
     kcal = Math.round(kcal);
@@ -219,9 +183,12 @@
     sugar = round1(sugar);
     calcium = Math.round(calcium);
     iron = round1(iron);
+    magnesium = Math.round(magnesium);
+    vitC = round1(vitC);
+    vitB = Math.round(vitB);
 
-    // 圓環
-    const circ = 2 * Math.PI * 56; // 351.86
+    // 熱量圓環
+    const circ = 2 * Math.PI * 56;
     const ratio = g.kcal > 0 ? Math.min(kcal / g.kcal, 1.2) : 0;
     const ring = document.getElementById("kcalRingFg");
     ring.style.strokeDashoffset = circ * (1 - Math.min(ratio, 1));
@@ -242,7 +209,7 @@
     setBar("sumCarbsText", "barCarbs", carbs, g.carbs);
     setBar("sumFatText", "barFat", fat, g.fat);
 
-    // 糖（上限警示）
+    // 1. 糖（上限警示）
     const sugarPct = g.sugar > 0 ? Math.round((sugar / g.sugar) * 100) : 0;
     const sugarOver = sugar > g.sugar;
     document.getElementById("sumSugar").textContent = `${sugar} g`;
@@ -253,29 +220,56 @@
     barSugar.style.background = sugarOver ? "var(--sugar)" : "var(--sugar-ok)";
     document.getElementById("cardSugar").classList.toggle("warn", sugarOver);
 
-    // 鈣
+    // 2. 鈣
     const caPct = g.calcium > 0 ? Math.round((calcium / g.calcium) * 100) : 0;
     document.getElementById("sumCalcium").textContent = `${calcium} mg`;
     document.getElementById("calciumPct").textContent = `${caPct}%`;
     document.getElementById("calciumTargetText").textContent = `目標 ${g.calcium} mg`;
     document.getElementById("barCalcium").style.width = `${Math.min(100, caPct)}%`;
 
-    // 鐵
+    // 3. 鐵
     const fePct = g.iron > 0 ? Math.round((iron / g.iron) * 100) : 0;
     document.getElementById("sumIron").textContent = `${iron} mg`;
     document.getElementById("ironPct").textContent = `${fePct}%`;
     document.getElementById("ironTargetText").textContent = `目標 ${g.iron} mg`;
     document.getElementById("barIron").style.width = `${Math.min(100, fePct)}%`;
 
-    // 缺漏提示
+    // 4. 鎂
+    const mgTarget = g.magnesium || 320;
+    const mgPct = mgTarget > 0 ? Math.round((magnesium / mgTarget) * 100) : 0;
+    document.getElementById("sumMagnesium").textContent = `${magnesium} mg`;
+    document.getElementById("magnesiumPct").textContent = `${mgPct}%`;
+    document.getElementById("magnesiumTargetText").textContent = `目標 ${mgTarget} mg`;
+    document.getElementById("barMagnesium").style.width = `${Math.min(100, mgPct)}%`;
+
+    // 5. 維生素C
+    const cTarget = g.vitaminC || 100;
+    const cPct = cTarget > 0 ? Math.round((vitC / cTarget) * 100) : 0;
+    document.getElementById("sumVitC").textContent = `${vitC} mg`;
+    document.getElementById("vitcPct").textContent = `${cPct}%`;
+    document.getElementById("vitcTargetText").textContent = `目標 ${cTarget} mg`;
+    document.getElementById("barVitC").style.width = `${Math.min(100, cPct)}%`;
+
+    // 6. 維生素B群 (%DRI)
+    const bTarget = g.vitaminB || 100;
+    const bPct = bTarget > 0 ? Math.round((vitB / bTarget) * 100) : 0;
+    document.getElementById("sumVitB").textContent = `${vitB} %`;
+    document.getElementById("vitbPct").textContent = `${bPct}%`;
+    document.getElementById("vitbTargetText").textContent = `目標 ${bTarget} %DRI`;
+    document.getElementById("barVitB").style.width = `${Math.min(100, bPct)}%`;
+
+    // 缺漏提示（相容舊紀錄）
     const noticeEl = document.getElementById("missingMicroNotice");
-    if (missSugar || missCa || missFe) {
+    if (missSugar || missCa || missFe || missMg || missC || missB) {
       const parts = [];
       if (missSugar) parts.push(`糖缺 ${missSugar} 筆`);
       if (missCa) parts.push(`鈣缺 ${missCa} 筆`);
       if (missFe) parts.push(`鐵缺 ${missFe} 筆`);
+      if (missMg) parts.push(`鎂缺 ${missMg} 筆`);
+      if (missC) parts.push(`維生素C缺 ${missC} 筆`);
+      if (missB) parts.push(`維生素B群缺 ${missB} 筆`);
       noticeEl.style.display = "block";
-      noticeEl.textContent = `註：今日紀錄含部分來源未標示微量數值之品項（${parts.join("、")}），未計入為 0，判讀時請留意。`;
+      noticeEl.textContent = `註：今日紀錄含部分未填寫微量數值之舊紀錄（${parts.join("、")}），未計入為 0。`;
     } else {
       noticeEl.style.display = "none";
     }
@@ -325,11 +319,11 @@
         <div class="meal-header">
           <div>
             <span class="meal-title">${meal.label}</span>
-            <span class="meal-meta">${sumK} kcal · 蛋白 ${sumP}g</span>
+            <span class="meal-meta">${sumK} kcal · 蛋白質 ${sumP}g</span>
           </div>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-sm" data-copy-yesterday="${meal.key}" title="複製昨日同餐">複製昨日</button>
-            <button class="btn btn-sm btn-soft" data-add-meal="${meal.key}">+ 新增</button>
+            <button class="btn btn-sm btn-soft" data-focus-ai="${meal.key}">+ AI 記這餐</button>
           </div>
         </div>
         <div class="entry-list"></div>
@@ -340,7 +334,6 @@
         listEl.innerHTML = `<div class="empty-hint">尚無紀錄</div>`;
       } else {
         for (const e of list) {
-          const tagCls = e.source === "AI" ? "tag-ai" : e.source === "自訂" ? "tag-custom" : "";
           const row = document.createElement("div");
           row.className = "entry-item";
           row.innerHTML = `
@@ -348,12 +341,13 @@
               <div class="entry-name">
                 <span>${escapeHtml(e.name)}</span>
                 <span class="muted">${e.grams}g</span>
-                ${e.source ? `<span class="tag ${tagCls}">${escapeHtml(e.source)}</span>` : ""}
+                <span class="tag tag-ai">${escapeHtml(e.source || "AI")}</span>
               </div>
               <div class="entry-sub">
                 <strong>${Math.round(e.kcal)} kcal</strong> ·
-                蛋白 ${e.protein}g / 碳水 ${e.carbs}g / 脂肪 ${e.fat}g ·
-                糖 ${fmtVal(e.sugar, "g")} / 鈣 ${fmtVal(e.calcium, "mg")} / 鐵 ${fmtVal(e.iron, "mg")}
+                蛋白質 ${e.protein}g / 碳水 ${e.carbs}g / 脂肪 ${e.fat}g<br/>
+                糖 ${fmtVal(e.sugar, "g")} · 鈣 ${fmtVal(e.calcium, "mg")} · 鐵 ${fmtVal(e.iron, "mg")} ·
+                鎂 ${fmtVal(e.magnesium, "mg")} · 維生素C ${fmtVal(e.vitaminC, "mg")} · 維生素B群 ${fmtVal(e.vitaminB, "%")}
               </div>
             </div>
             <button class="btn btn-sm btn-danger" data-del-entry="${e.id}" aria-label="刪除">✕</button>
@@ -364,11 +358,11 @@
       container.appendChild(card);
     }
 
-    // 綁定事件
-    container.querySelectorAll("[data-add-meal]").forEach((btn) => {
+    container.querySelectorAll("[data-focus-ai]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.getElementById("addMealSelect").value = btn.dataset.addMeal;
-        openAddFoodModal();
+        document.getElementById("aiMealSelect").value = btn.dataset.focusAi;
+        document.getElementById("aiQuickCard").scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => document.getElementById("aiPromptInput").focus(), 250);
       });
     });
 
@@ -412,141 +406,16 @@
     showToast(`已複製昨日 ${items.length} 筆紀錄`);
   }
 
-  // ========== 搜尋與新增飲食 ==========
-  function openAddFoodModal() {
-    selectedFood = null;
-    document.getElementById("selectedFoodPanel").style.display = "none";
-    document.getElementById("foodSearchInput").value = "";
-    renderSearchResults();
-    openModal("addFoodModal");
-    setTimeout(() => document.getElementById("foodSearchInput").focus(), 100);
-  }
-
-  function getAllSearchableFoods() {
-    const activeCustom = state.customFoods.filter((x) => !x.deleted);
-    return [...activeCustom, ...foodDb];
-  }
-
-  function renderSearchResults() {
-    const q = document.getElementById("foodSearchInput").value.trim().toLowerCase();
-    const filter = document.getElementById("searchSourceFilter").value;
-    const container = document.getElementById("foodSearchResults");
-
-    let list = getAllSearchableFoods();
-    if (filter === "custom") list = list.filter((f) => f.s === "自訂");
-    else if (filter === "pop") list = list.filter((f) => f.pop === 1);
-    else if (filter === "tfda") list = list.filter((f) => f.s === "TFDA");
-
-    if (q) {
-      const tokens = q.split(/\s+/).filter(Boolean);
-      list = list.filter((f) => {
-        const hay = `${f.n} ${f.a || ""} ${f.c || ""}`.toLowerCase();
-        return tokens.every((t) => hay.includes(t));
-      });
-      // 名稱開頭符合排最前，其次自訂與常見精選
-      list.sort((a, b) => {
-        const aStarts = a.n.toLowerCase().startsWith(q) ? 1 : 0;
-        const bStarts = b.n.toLowerCase().startsWith(q) ? 1 : 0;
-        if (aStarts !== bStarts) return bStarts - aStarts;
-        const aCust = a.s === "自訂" ? 2 : a.pop ? 1 : 0;
-        const bCust = b.s === "自訂" ? 2 : b.pop ? 1 : 0;
-        return bCust - aCust;
-      });
-    }
-
-    const top = list.slice(0, 60);
-    container.innerHTML = "";
-    if (top.length === 0) {
-      container.innerHTML = `<div style="padding:14px;text-align:center;" class="muted">找不到符合的食物，可試試「自訂食物」或首頁的「AI 一句話估算」。</div>`;
-      return;
-    }
-
-    for (const f of top) {
-      const row = document.createElement("div");
-      row.className = "search-row";
-      const badge =
-        f.s === "自訂"
-          ? `<span class="tag tag-custom">自訂</span>`
-          : f.pop
-          ? `<span class="tag tag-pop">精選</span>`
-          : `<span class="tag">${escapeHtml(f.s)}</span>`;
-      row.innerHTML = `
-        <div style="min-width:0;">
-          <div style="font-weight:600;font-size:0.9rem;">${escapeHtml(f.n)} ${badge}</div>
-          <div class="muted" style="font-size:0.75rem;">
-            每100g：${f.k ?? "—"} kcal · 蛋白 ${f.p ?? "—"}g · 糖 ${fmtVal(f.sg, "g")} · 鈣 ${fmtVal(f.ca, "mg")} · 鐵 ${fmtVal(f.fe, "mg")}
-          </div>
-        </div>
-        <span class="muted" style="white-space:nowrap;">選擇 ▸</span>
-      `;
-      row.addEventListener("click", () => selectFoodForAdd(f));
-      container.appendChild(row);
-    }
-  }
-
-  function selectFoodForAdd(food) {
-    selectedFood = food;
-    document.getElementById("selectedFoodPanel").style.display = "block";
-    document.getElementById("selFoodName").textContent = food.n;
-    document.getElementById("selFoodSourceTag").textContent = food.s;
-
-    const presets = getPortionPresets(food);
-    const chipsEl = document.getElementById("portionChips");
-    chipsEl.innerHTML = "";
-    const defaultG = presets[0]?.g || 100;
-    document.getElementById("selFoodGrams").value = defaultG;
-
-    for (const p of presets) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chip";
-      btn.textContent = p.label;
-      btn.addEventListener("click", () => {
-        document.getElementById("selFoodGrams").value = p.g;
-        updateSelectedFoodPreview();
-      });
-      chipsEl.appendChild(btn);
-    }
-    updateSelectedFoodPreview();
-  }
-
-  function calcScaledFood(food, grams) {
-    const ratio = grams / 100;
-    const scale = (v, rFn = round1) => (v === null || v === undefined ? null : rFn(v * ratio));
-    return {
-      kcal: Math.round((food.k || 0) * ratio),
-      protein: scale(food.p ?? 0, round1),
-      carbs: scale(food.cb ?? 0, round1),
-      fat: scale(food.f ?? 0, round1),
-      sugar: scale(food.sg, round1),
-      calcium: scale(food.ca, round1),
-      iron: scale(food.fe, round2),
-    };
-  }
-
-  function updateSelectedFoodPreview() {
-    if (!selectedFood) return;
-    const grams = Math.max(1, Number(document.getElementById("selFoodGrams").value) || 100);
-    const s = calcScaledFood(selectedFood, grams);
-    document.getElementById("selFoodPreview").innerHTML = `
-      <div><strong>${grams}g 換算結果：</strong>${s.kcal} kcal</div>
-      <div class="muted" style="margin-top:3px;">
-        蛋白質 ${s.protein}g · 碳水 ${s.carbs}g · 脂肪 ${s.fat}g<br/>
-        糖 ${fmtVal(s.sugar, "g")} · 鈣 ${fmtVal(s.calcium, "mg")} · 鐵 ${fmtVal(s.iron, "mg")}
-      </div>
-    `;
-  }
-
-  // ========== AI 一句話估算 ==========
+  // ========== AI 聯網查詢與估算 ==========
   async function handleAiEstimate() {
     const prompt = document.getElementById("aiPromptInput").value.trim();
     const meal = document.getElementById("aiMealSelect").value;
     if (!prompt) {
-      showToast("請先輸入餐點描述，例如：一碗滷肉飯加燙青菜");
+      showToast("請先輸入餐點描述，例如：7-11 肉鬆御飯糰");
       return;
     }
     if (!cloudCfg.gasUrl || !cloudCfg.pin) {
-      showToast("請先到「TDEE／同步」頁填入 GAS 網址與通行碼以啟用 AI 估算");
+      showToast("請先到「TDEE／同步」頁填入 GAS 網址與通行碼以啟用 AI 查詢");
       switchTab("settings");
       return;
     }
@@ -554,13 +423,14 @@
     const btn = document.getElementById("aiEstimateBtn");
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "估算中...";
+    btn.textContent = "聯網查詢中...";
 
     try {
       const res = await callGasApi({ action: "ai_estimate", prompt });
       if (!res.ok || !Array.isArray(res.items) || res.items.length === 0) {
         throw new Error(res.error || "AI 未回傳有效項目");
       }
+      aiDraftSources = Array.isArray(res.sources) ? res.sources : [];
       aiDraftItems = res.items.map((it) => ({
         meal,
         name: it.name || "未命名餐點",
@@ -572,12 +442,15 @@
         sugar: it.sugar === null || it.sugar === undefined ? null : round1(it.sugar),
         calcium: it.calcium === null || it.calcium === undefined ? null : round1(it.calcium),
         iron: it.iron === null || it.iron === undefined ? null : round2(it.iron),
+        magnesium: it.magnesium === null || it.magnesium === undefined ? null : round1(it.magnesium),
+        vitaminC: it.vitaminC === null || it.vitaminC === undefined ? null : round1(it.vitaminC),
+        vitaminB: it.vitaminB === null || it.vitaminB === undefined ? null : round1(it.vitaminB),
         note: it.note || "",
       }));
       renderAiPreviewModal(prompt);
       openModal("aiPreviewModal");
     } catch (err) {
-      showToast(`AI 估算失敗：${err.message}`);
+      showToast(`AI 查詢失敗：${err.message}`);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -585,7 +458,21 @@
   }
 
   function renderAiPreviewModal(prompt) {
-    document.getElementById("aiPreviewMeta").textContent = `原始輸入：「${prompt}」 — 以下為 AI 拆解結果，可直接微調數字或刪除多餘項目：`;
+    document.getElementById("aiPreviewMeta").textContent = `查詢內容：「${prompt}」 — 以下為 AI 聯網查詢與估算結果，可直接微調數字或移除項目：`;
+
+    const srcEl = document.getElementById("aiPreviewSources");
+    if (aiDraftSources.length > 0) {
+      srcEl.style.display = "block";
+      srcEl.innerHTML =
+        `<strong>AI 參考來源：</strong>` +
+        aiDraftSources
+          .map((s) => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)}</a>`)
+          .join("");
+    } else {
+      srcEl.style.display = "none";
+      srcEl.innerHTML = "";
+    }
+
     const listEl = document.getElementById("aiPreviewList");
     listEl.innerHTML = "";
 
@@ -597,17 +484,20 @@
           <input type="text" value="${escapeHtml(it.name)}" data-ai-field="name" data-idx="${idx}" style="font-weight:700;" />
           <button class="btn btn-sm btn-danger" data-ai-remove="${idx}">移除</button>
         </div>
-        <div class="form-grid" style="grid-template-columns:repeat(4, minmax(0,1fr));gap:6px;">
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit, minmax(105px, 1fr));gap:6px;">
           <div><label class="field-label">克數(g)</label><input type="number" value="${it.grams}" data-ai-field="grams" data-idx="${idx}" /></div>
           <div><label class="field-label">熱量(kcal)</label><input type="number" value="${it.kcal}" data-ai-field="kcal" data-idx="${idx}" /></div>
-          <div><label class="field-label">蛋白(g)</label><input type="number" step="0.1" value="${it.protein}" data-ai-field="protein" data-idx="${idx}" /></div>
+          <div><label class="field-label">蛋白質(g)</label><input type="number" step="0.1" value="${it.protein}" data-ai-field="protein" data-idx="${idx}" /></div>
           <div><label class="field-label">碳水(g)</label><input type="number" step="0.1" value="${it.carbs}" data-ai-field="carbs" data-idx="${idx}" /></div>
           <div><label class="field-label">脂肪(g)</label><input type="number" step="0.1" value="${it.fat}" data-ai-field="fat" data-idx="${idx}" /></div>
           <div><label class="field-label">糖(g)</label><input type="number" step="0.1" value="${it.sugar ?? ""}" data-ai-field="sugar" data-idx="${idx}" /></div>
           <div><label class="field-label">鈣(mg)</label><input type="number" step="0.1" value="${it.calcium ?? ""}" data-ai-field="calcium" data-idx="${idx}" /></div>
           <div><label class="field-label">鐵(mg)</label><input type="number" step="0.1" value="${it.iron ?? ""}" data-ai-field="iron" data-idx="${idx}" /></div>
+          <div><label class="field-label">鎂(mg)</label><input type="number" step="0.1" value="${it.magnesium ?? ""}" data-ai-field="magnesium" data-idx="${idx}" /></div>
+          <div><label class="field-label">維生素C(mg)</label><input type="number" step="0.1" value="${it.vitaminC ?? ""}" data-ai-field="vitaminC" data-idx="${idx}" /></div>
+          <div><label class="field-label">維生素B群(%DRI)</label><input type="number" step="1" value="${it.vitaminB ?? ""}" data-ai-field="vitaminB" data-idx="${idx}" /></div>
         </div>
-        ${it.note ? `<div class="muted" style="margin-top:5px;">備註：${escapeHtml(it.note)}</div>` : ""}
+        ${it.note ? `<div class="muted" style="margin-top:6px;">依據：${escapeHtml(it.note)}</div>` : ""}
       `;
       listEl.appendChild(box);
     });
@@ -629,99 +519,65 @@
     });
   }
 
-  // ========== 常吃組合 & 自訂食物 ==========
+  // ========== 常吃組合 ==========
   function renderLibrary() {
-    // 組合
     const comboEl = document.getElementById("comboList");
     const combos = state.combos.filter((c) => !c.deleted);
     if (combos.length === 0) {
-      comboEl.innerHTML = `<div class="empty-hint">尚未建立常吃組合。先在「今日紀錄」記完一餐，再按右上角「+ 建立組合」即可一鍵打包！</div>`;
-    } else {
-      comboEl.innerHTML = "";
-      for (const c of combos) {
-        const totalK = Math.round(c.items.reduce((s, i) => s + (Number(i.kcal) || 0), 0));
-        const row = document.createElement("div");
-        row.className = "entry-item";
-        row.style.marginBottom = "8px";
-        row.innerHTML = `
-          <div class="entry-main">
-            <div class="entry-name">${escapeHtml(c.name)} <span class="muted">(${c.items.length} 項 · ${totalK} kcal)</span></div>
-            <div class="entry-sub">${c.items.map((i) => `${escapeHtml(i.name)} ${i.grams}g`).join("、")}</div>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select class="combo-meal-pick" data-combo-meal="${c.id}" style="width:auto;padding:5px 7px;font-size:0.8rem;">
-              <option value="breakfast">早餐</option>
-              <option value="lunch">午餐</option>
-              <option value="dinner">晚餐</option>
-              <option value="snack">點心</option>
-            </select>
-            <button class="btn btn-sm btn-primary" data-apply-combo="${c.id}">加入今日</button>
-            <button class="btn btn-sm btn-danger" data-del-combo="${c.id}">✕</button>
-          </div>
-        `;
-        comboEl.appendChild(row);
-      }
+      comboEl.innerHTML = `<div class="empty-hint">尚未建立常吃組合。先在「今日紀錄」用 AI 記完一餐，再點右上角「+ 從今日打包組合」即可一鍵存檔！</div>`;
+      return;
+    }
 
-      comboEl.querySelectorAll("[data-apply-combo]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const combo = state.combos.find((x) => x.id === btn.dataset.applyCombo);
-          const meal = comboEl.querySelector(`[data-combo-meal="${combo.id}"]`).value;
-          const now = Date.now();
-          for (const it of combo.items) {
-            state.entries.push({ ...it, id: uid(), date: currentDate, meal, deleted: false, updatedAt: now });
-          }
+    comboEl.innerHTML = "";
+    for (const c of combos) {
+      const totalK = Math.round(c.items.reduce((s, i) => s + (Number(i.kcal) || 0), 0));
+      const row = document.createElement("div");
+      row.className = "entry-item";
+      row.style.marginBottom = "8px";
+      row.innerHTML = `
+        <div class="entry-main">
+          <div class="entry-name">${escapeHtml(c.name)} <span class="muted">(${c.items.length} 項 · ${totalK} kcal)</span></div>
+          <div class="entry-sub">${c.items.map((i) => `${escapeHtml(i.name)} ${i.grams}g`).join("、")}</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select class="combo-meal-pick" data-combo-meal="${c.id}" style="width:auto;padding:5px 7px;font-size:0.8rem;">
+            <option value="breakfast">早餐</option>
+            <option value="lunch">午餐</option>
+            <option value="dinner">晚餐</option>
+            <option value="snack">點心</option>
+          </select>
+          <button class="btn btn-sm btn-primary" data-apply-combo="${c.id}">加入今日</button>
+          <button class="btn btn-sm btn-danger" data-del-combo="${c.id}">✕</button>
+        </div>
+      `;
+      comboEl.appendChild(row);
+    }
+
+    comboEl.querySelectorAll("[data-apply-combo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const combo = state.combos.find((x) => x.id === btn.dataset.applyCombo);
+        const meal = comboEl.querySelector(`[data-combo-meal="${combo.id}"]`).value;
+        const now = Date.now();
+        for (const it of combo.items) {
+          state.entries.push({ ...it, id: uid(), date: currentDate, meal, deleted: false, updatedAt: now });
+        }
+        saveState();
+        renderToday();
+        showToast(`已將「${combo.name}」加入 ${currentDate}`);
+      });
+    });
+
+    comboEl.querySelectorAll("[data-del-combo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const combo = state.combos.find((x) => x.id === btn.dataset.delCombo);
+        if (combo) {
+          combo.deleted = true;
+          combo.updatedAt = Date.now();
           saveState();
-          renderToday();
-          showToast(`已將「${combo.name}」加入 ${currentDate}`);
-        });
+          renderLibrary();
+        }
       });
-
-      comboEl.querySelectorAll("[data-del-combo]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const combo = state.combos.find((x) => x.id === btn.dataset.delCombo);
-          if (combo) {
-            combo.deleted = true;
-            combo.updatedAt = Date.now();
-            saveState();
-            renderLibrary();
-          }
-        });
-      });
-    }
-
-    // 自訂食物
-    const cfEl = document.getElementById("customFoodList");
-    const customs = state.customFoods.filter((x) => !x.deleted);
-    if (customs.length === 0) {
-      cfEl.innerHTML = `<div class="empty-hint">尚未建立自訂食物。</div>`;
-    } else {
-      cfEl.innerHTML = "";
-      for (const f of customs) {
-        const row = document.createElement("div");
-        row.className = "entry-item";
-        row.style.marginBottom = "8px";
-        row.innerHTML = `
-          <div class="entry-main">
-            <div class="entry-name">${escapeHtml(f.n)} <span class="tag tag-custom">每份 ${f.baseGrams || 100}g</span></div>
-            <div class="entry-sub">每100g：${f.k} kcal · 蛋白 ${f.p}g · 碳水 ${f.cb}g · 脂肪 ${f.f}g · 糖 ${fmtVal(f.sg, "g")} · 鈣 ${fmtVal(f.ca, "mg")} · 鐵 ${fmtVal(f.fe, "mg")}</div>
-          </div>
-          <button class="btn btn-sm btn-danger" data-del-custom="${f.id}">✕</button>
-        `;
-        cfEl.appendChild(row);
-      }
-
-      cfEl.querySelectorAll("[data-del-custom]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const f = state.customFoods.find((x) => x.id === btn.dataset.delCustom);
-          if (f) {
-            f.deleted = true;
-            f.updatedAt = Date.now();
-            saveState();
-            renderLibrary();
-          }
-        });
-      });
-    }
+    });
   }
 
   // ========== 趨勢與體重圖表 ==========
@@ -737,6 +593,9 @@
     const sugarArr = [];
     const caArr = [];
     const feArr = [];
+    const mgArr = [];
+    const vitCArr = [];
+    const vitBArr = [];
     let loggedDays = 0, sugarOverDays = 0, totalKcal = 0;
 
     for (const d of dates) {
@@ -745,10 +604,17 @@
       const sg = round1(list.reduce((s, e) => s + (Number(e.sugar) || 0), 0));
       const ca = Math.round(list.reduce((s, e) => s + (Number(e.calcium) || 0), 0));
       const fe = round1(list.reduce((s, e) => s + (Number(e.iron) || 0), 0));
+      const mg = Math.round(list.reduce((s, e) => s + (Number(e.magnesium) || 0), 0));
+      const vc = round1(list.reduce((s, e) => s + (Number(e.vitaminC) || 0), 0));
+      const vb = Math.round(list.reduce((s, e) => s + (Number(e.vitaminB) || 0), 0));
+
       kcalArr.push(k);
       sugarArr.push(sg);
       caArr.push(ca);
       feArr.push(fe);
+      mgArr.push(mg);
+      vitCArr.push(vc);
+      vitBArr.push(vb);
       weightArr.push(state.weights[d]?.value ?? null);
 
       if (list.length > 0) {
@@ -844,6 +710,28 @@
         },
       },
     });
+
+    const ctx3 = document.getElementById("microChart2").getContext("2d");
+    if (microChart2) microChart2.destroy();
+    microChart2 = new Chart(ctx3, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "維生素C (mg)", data: vitCArr, borderColor: "#ea580c", tension: 0.25, yAxisID: "y" },
+          { label: "維生素B群 (%DRI)", data: vitBArr, borderColor: "#7c3aed", tension: 0.25, yAxisID: "y" },
+          { label: "鎂 (mg)", data: mgArr, borderColor: "#0d9488", tension: 0.25, yAxisID: "y1" },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { position: "left", title: { display: true, text: "維生素C(mg) / B群(%)" } },
+          y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "鎂(mg)" } },
+        },
+      },
+    });
   }
 
   // ========== TDEE 試算與設定 ==========
@@ -867,15 +755,18 @@
     const sugar = Math.round((targetKcal * 0.1) / 4);
     const calcium = 1000;
     const iron = sex === "male" ? 10 : 15;
+    const magnesium = sex === "male" ? 380 : 320;
+    const vitaminC = 100;
+    const vitaminB = 100;
 
     document.getElementById("tdeeCalcSummary").textContent =
       `BMR 基礎代謝：${bmr} kcal ｜ TDEE 每日總消耗：${tdee} kcal ｜ 建議攝取：${targetKcal} kcal`;
     document.getElementById("tdeeCalcDetail").textContent =
-      `建議目標：蛋白質 ${protein}g · 碳水 ${carbs}g · 脂肪 ${fat}g ｜ 糖上限 ${sugar}g · 鈣 ${calcium}mg · 鐵 ${iron}mg`;
+      `建議目標：蛋白質 ${protein}g · 碳水 ${carbs}g · 脂肪 ${fat}g ｜ 糖上限 ${sugar}g · 鈣 ${calcium}mg · 鐵 ${iron}mg · 鎂 ${magnesium}mg · 維生素C ${vitaminC}mg · 維生素B群 ${vitaminB}%`;
 
     return {
       profile: { sex, age, height, weight, activity, goalMode, macroPreset: presetKey },
-      goals: { kcal: targetKcal, protein, carbs, fat, sugar, calcium, iron },
+      goals: { kcal: targetKcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB },
     };
   }
 
@@ -898,6 +789,9 @@
     document.getElementById("goalSugar").value = g.sugar;
     document.getElementById("goalCalcium").value = g.calcium;
     document.getElementById("goalIron").value = g.iron;
+    document.getElementById("goalMagnesium").value = g.magnesium ?? 320;
+    document.getElementById("goalVitC").value = g.vitaminC ?? 100;
+    document.getElementById("goalVitB").value = g.vitaminB ?? 100;
 
     document.getElementById("gasUrlInput").value = cloudCfg.gasUrl || "";
     document.getElementById("gasPinInput").value = cloudCfg.pin || "";
@@ -933,7 +827,6 @@
     if (!cloudCfg.gasUrl || !cloudCfg.pin) {
       throw new Error("尚未設定 GAS 網址或通行碼");
     }
-    // 使用 text/plain 避免觸發 GAS 不支援的 CORS OPTIONS preflight
     const res = await fetch(cloudCfg.gasUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -974,7 +867,6 @@
       if (res.state) {
         const r = res.state;
         state.entries = mergeById(state.entries, r.entries);
-        state.customFoods = mergeById(state.customFoods, r.customFoods);
         state.combos = mergeById(state.combos, r.combos);
         state.weights = mergeWeights(state.weights, r.weights);
         if ((r.updatedAt || 0) > (state.updatedAt || 0)) {
@@ -1008,7 +900,9 @@
   }
 
   function exportEntriesCsv() {
-    const rows = [["日期", "餐別", "食物名稱", "克數(g)", "熱量(kcal)", "蛋白質(g)", "碳水(g)", "脂肪(g)", "糖(g)", "鈣(mg)", "鐵(mg)", "來源"]];
+    const rows = [
+      ["日期", "餐別", "食物名稱", "克數(g)", "熱量(kcal)", "蛋白質(g)", "碳水(g)", "脂肪(g)", "糖(g)", "鈣(mg)", "鐵(mg)", "鎂(mg)", "維生素C(mg)", "維生素B群(%DRI)", "來源"],
+    ];
     const mealMap = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "點心" };
     state.entries
       .filter((e) => !e.deleted)
@@ -1026,7 +920,10 @@
           e.sugar ?? "",
           e.calcium ?? "",
           e.iron ?? "",
-          e.source || "",
+          e.magnesium ?? "",
+          e.vitaminC ?? "",
+          e.vitaminB ?? "",
+          e.source || "AI",
         ]);
       });
     downloadFile(`飲食紀錄_${todayStr()}.csv`, "\uFEFF" + rows.map((r) => r.join(",")).join("\n"), "text/csv;charset=utf-8");
@@ -1064,12 +961,10 @@
   }
 
   function bindEvents() {
-    // 底部導覽
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // 關閉彈窗
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
       btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
     });
@@ -1079,7 +974,6 @@
       });
     });
 
-    // 頂部同步按鈕
     document.getElementById("syncStatusBtn").addEventListener("click", () => {
       if (cloudCfg.gasUrl && cloudCfg.pin) syncWithCloud(false);
       else switchTab("settings");
@@ -1118,35 +1012,7 @@
       showToast(`已儲存 ${currentDate} 體重：${round1(val)} kg`);
     });
 
-    // 新增飲食彈窗
-    document.getElementById("openAddModalBtn").addEventListener("click", openAddFoodModal);
-    document.getElementById("foodSearchInput").addEventListener("input", renderSearchResults);
-    document.getElementById("searchSourceFilter").addEventListener("change", renderSearchResults);
-    document.getElementById("selFoodGrams").addEventListener("input", updateSelectedFoodPreview);
-
-    document.getElementById("confirmAddFoodBtn").addEventListener("click", () => {
-      if (!selectedFood) return;
-      const grams = Math.max(1, Number(document.getElementById("selFoodGrams").value) || 100);
-      const meal = document.getElementById("addMealSelect").value;
-      const scaled = calcScaledFood(selectedFood, grams);
-      state.entries.push({
-        id: uid(),
-        date: currentDate,
-        meal,
-        name: selectedFood.n,
-        grams,
-        ...scaled,
-        source: selectedFood.s,
-        deleted: false,
-        updatedAt: Date.now(),
-      });
-      saveState();
-      closeModal("addFoodModal");
-      renderToday();
-      showToast(`已加入：${selectedFood.n} (${grams}g)`);
-    });
-
-    // AI 估算
+    // AI 查詢與估算
     document.getElementById("aiEstimateBtn").addEventListener("click", handleAiEstimate);
     document.getElementById("aiPromptInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") handleAiEstimate();
@@ -1171,6 +1037,9 @@
           sugar: it.sugar === null || it.sugar === "" ? null : round1(it.sugar),
           calcium: it.calcium === null || it.calcium === "" ? null : round1(it.calcium),
           iron: it.iron === null || it.iron === "" ? null : round2(it.iron),
+          magnesium: it.magnesium === null || it.magnesium === "" ? null : round1(it.magnesium),
+          vitaminC: it.vitaminC === null || it.vitaminC === "" ? null : round1(it.vitaminC),
+          vitaminB: it.vitaminB === null || it.vitaminB === "" ? null : round1(it.vitaminB),
           source: "AI",
           deleted: false,
           updatedAt: now,
@@ -1183,45 +1052,6 @@
       showToast(`已加入 ${aiDraftItems.length} 筆 AI 估算項目`);
     });
 
-    // 自訂食物
-    document.getElementById("openNewCustomBtn").addEventListener("click", () => openModal("customFoodModal"));
-    document.getElementById("saveCustomFoodBtn").addEventListener("click", () => {
-      const name = document.getElementById("cfName").value.trim();
-      const baseG = Number(document.getElementById("cfGrams").value) || 100;
-      const kcal = Number(document.getElementById("cfKcal").value);
-      if (!name || Number.isNaN(kcal)) {
-        showToast("請填寫食物名稱與熱量");
-        return;
-      }
-      const factor = 100 / baseG;
-      const optScale = (id, fn = round1) => {
-        const v = document.getElementById(id).value;
-        return v === "" ? null : fn(Number(v) * factor);
-      };
-      state.customFoods.push({
-        id: `custom_${uid()}`,
-        n: name,
-        a: "",
-        c: "自訂",
-        s: "自訂",
-        pop: 1,
-        baseGrams: baseG,
-        k: round1(kcal * factor),
-        p: round1((Number(document.getElementById("cfProtein").value) || 0) * factor),
-        cb: round1((Number(document.getElementById("cfCarbs").value) || 0) * factor),
-        f: round1((Number(document.getElementById("cfFat").value) || 0) * factor),
-        sg: optScale("cfSugar", round1),
-        ca: optScale("cfCalcium", round1),
-        fe: optScale("cfIron", round2),
-        deleted: false,
-        updatedAt: Date.now(),
-      });
-      saveState();
-      closeModal("customFoodModal");
-      renderLibrary();
-      showToast(`已建立自訂食物：${name}`);
-    });
-
     // 建立常吃組合
     const refreshComboPreview = () => {
       const meal = document.getElementById("comboSourceMeal").value;
@@ -1229,7 +1059,7 @@
       document.getElementById("comboPreviewText").textContent =
         items.length > 0
           ? `將打包 ${currentDate} 的 ${items.length} 筆項目：${items.map((i) => `${i.name}(${i.grams}g)`).join("、")}`
-          : `${currentDate} 的此餐尚無紀錄，請先在「今日紀錄」新增餐點。`;
+          : `${currentDate} 的此餐尚無紀錄，請先在「今日紀錄」用 AI 新增餐點。`;
     };
     document.getElementById("openNewComboBtn").addEventListener("click", () => {
       document.getElementById("comboNameInput").value = "";
@@ -1248,8 +1078,8 @@
       state.combos.push({
         id: `combo_${uid()}`,
         name,
-        items: items.map(({ name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, source }) => ({
-          name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, source,
+        items: items.map(({ name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source }) => ({
+          name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source,
         })),
         deleted: false,
         updatedAt: Date.now(),
@@ -1331,6 +1161,9 @@
         sugar: Number(document.getElementById("goalSugar").value) || 45,
         calcium: Number(document.getElementById("goalCalcium").value) || 1000,
         iron: Number(document.getElementById("goalIron").value) || 15,
+        magnesium: Number(document.getElementById("goalMagnesium").value) || 320,
+        vitaminC: Number(document.getElementById("goalVitC").value) || 100,
+        vitaminB: Number(document.getElementById("goalVitB").value) || 100,
       };
       saveState();
       renderToday();
@@ -1350,7 +1183,7 @@
       saveCloudCfg({ gasUrl, pin });
       try {
         const res = await callGasApi({ action: "ping" });
-        document.getElementById("cloudLogMsg").textContent = `連線成功！雲端試算表：${res.sheetName || "已就緒"}（Gemini Key：${res.hasGeminiKey ? "已設定" : "尚未設定"}）`;
+        document.getElementById("cloudLogMsg").textContent = `連線成功！雲端試算表：${res.sheetName || "已就緒"}（Gemini Key：${res.hasGeminiKey ? "已設定" : "尚未設定"}，模型：${res.model || "預設"}）`;
         showToast("GAS 連線測試成功");
       } catch (err) {
         document.getElementById("cloudLogMsg").textContent = `連線失敗：${err.message}`;
@@ -1364,7 +1197,6 @@
   bindEvents();
   renderToday();
   renderSettings();
-  loadFoodDatabase();
   if (cloudCfg.gasUrl && cloudCfg.pin) {
     syncWithCloud(true);
   }

@@ -16,6 +16,9 @@
   --sugar-ok: #059669;
   --calcium: #0284c7;
   --iron: #b45309;
+  --magnesium: #0d9488;
+  --vitc: #ea580c;
+  --vitb: #7c3aed;
   --danger: #dc2626;
   --radius: 14px;
   --radius-sm: 10px;
@@ -183,10 +186,36 @@ body {
   gap: 10px;
 }
 
+.grid-micro {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
 @media (max-width: 640px) {
   .grid-2 {
     grid-template-columns: 1fr;
   }
+  .grid-micro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ai-sources {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 0.78rem;
+  color: #0369a1;
+}
+
+.ai-sources a {
+  color: #0284c7;
+  text-decoration: underline;
+  margin-right: 10px;
+  word-break: break-all;
 }
 
 /* Date bar */
