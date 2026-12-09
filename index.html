@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>每日營養與熱量紀錄</title>
-  <meta name="theme-color" content="#1b6b53" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="營養紀錄" />
+  <link rel="icon" type="image/png" href="./icons/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
@@ -13,13 +18,16 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <img src="./icons/icon-192.png" alt="Logo" class="brand-logo" />
         <span>每日營養與熱量紀錄</span>
       </div>
-      <button id="syncStatusBtn" class="sync-badge" title="點擊同步或設定雲端連線">
-        <span class="sync-dot"></span>
-        <span id="syncStatusText">本機模式</span>
-      </button>
+      <div class="topbar-actions">
+        <button id="themeToggleBtn" class="theme-btn" title="切換深色／淺色模式" aria-label="切換主題">🌙</button>
+        <button id="syncStatusBtn" class="sync-badge" title="點擊同步或設定雲端連線">
+          <span class="sync-dot"></span>
+          <span id="syncStatusText">本機模式</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -38,21 +46,23 @@
       <!-- AI 聯網查詢與營養估算（唯一飲食輸入欄位） -->
       <div class="card ai-box" id="aiQuickCard">
         <div class="card-title">
-          <span>AI 餐點查詢與營養估算</span>
-          <span class="tag tag-ai">支援聯網查超商／商品標示</span>
+          <span>✨ AI 餐點查詢與營養估算</span>
+          <span class="tag tag-ai">支援查超商／商品標示</span>
         </div>
         <div class="ai-input-row">
-          <select id="aiMealSelect" style="width:auto;min-width:92px;">
-            <option value="breakfast">早餐</option>
-            <option value="lunch" selected>午餐</option>
-            <option value="dinner">晚餐</option>
-            <option value="snack">點心</option>
+          <select id="aiMealSelect" style="width:auto;min-width:96px;">
+            <option value="breakfast">🌅 早餐</option>
+            <option value="lunch" selected>☀️ 午餐</option>
+            <option value="dinner">🌙 晚餐</option>
+            <option value="snack">🍎 點心</option>
           </select>
-          <input id="aiPromptInput" type="text" placeholder="例：7-11 肉鬆御飯糰、全家無糖豆漿、一碗滷肉飯加燙青菜" />
+          <input id="aiPromptInput" type="text" placeholder="輸入餐點，例：7-11 肉鬆御飯糰、無糖高纖豆漿" />
           <button id="aiEstimateBtn" class="btn btn-primary">AI 查詢估算</button>
         </div>
-        <div class="muted" style="margin-top:6px;">
-          AI 會自動上網搜尋超商或連鎖品牌營養標示與食藥署資料，估算後先跳出可編輯預覽與來源連結，確認無誤再寫入。
+        <div class="quick-examples">
+          <button type="button" class="example-pill" data-example="7-11 肉鬆御飯糰">7-11 肉鬆御飯糰</button>
+          <button type="button" class="example-pill" data-example="全家 無糖高纖豆漿 + 茶葉蛋">無糖豆漿 + 茶葉蛋</button>
+          <button type="button" class="example-pill" data-example="一碗滷肉飯加燙青菜、微糖鮮奶茶">滷肉飯 + 燙青菜 + 微糖鮮奶茶</button>
         </div>
       </div>
 
@@ -60,13 +70,20 @@
       <div class="card">
         <div class="summary-hero">
           <div class="ring-wrap">
-            <svg class="ring-svg" viewBox="0 0 140 140">
-              <circle class="ring-bg" cx="70" cy="70" r="56"></circle>
-              <circle id="kcalRingFg" class="ring-fg" cx="70" cy="70" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86"></circle>
+            <svg class="ring-svg" viewBox="0 0 152 152">
+              <defs>
+                <linearGradient id="kcalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="100%" stop-color="#0f766e" />
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="76" cy="76" r="61"></circle>
+              <circle id="kcalRingFg" class="ring-fg" cx="76" cy="76" r="61" stroke-dasharray="383.27" stroke-dashoffset="383.27"></circle>
             </svg>
             <div class="ring-center">
               <div id="sumKcal" class="ring-kcal">0</div>
-              <div id="sumKcalSub" class="ring-sub">目標 1800 kcal</div>
+              <div class="ring-unit">kcal</div>
+              <div id="sumKcalSub" class="ring-sub">目標 1800</div>
               <div id="sumKcalRemain" class="ring-sub">剩餘 1800</div>
             </div>
           </div>
@@ -74,21 +91,21 @@
           <div class="macro-bars">
             <div>
               <div class="bar-row-head">
-                <strong>蛋白質</strong>
+                <span class="macro-label"><span class="macro-dot" style="background:var(--protein)"></span>蛋白質</span>
                 <span id="sumProteinText">0 / 110 g</span>
               </div>
               <div class="bar-track"><div id="barProtein" class="bar-fill" style="width:0%;background:var(--protein)"></div></div>
             </div>
             <div>
               <div class="bar-row-head">
-                <strong>碳水化合物</strong>
+                <span class="macro-label"><span class="macro-dot" style="background:var(--carbs)"></span>碳水化合物</span>
                 <span id="sumCarbsText">0 / 200 g</span>
               </div>
               <div class="bar-track"><div id="barCarbs" class="bar-fill" style="width:0%;background:var(--carbs)"></div></div>
             </div>
             <div>
               <div class="bar-row-head">
-                <strong>脂肪</strong>
+                <span class="macro-label"><span class="macro-dot" style="background:var(--fat)"></span>脂肪</span>
                 <span id="sumFatText">0 / 60 g</span>
               </div>
               <div class="bar-track"><div id="barFat" class="bar-fill" style="width:0%;background:var(--fat)"></div></div>
@@ -96,9 +113,10 @@
           </div>
         </div>
 
-        <!-- 6 大重點營養素卡片：糖、鈣、鐵、鎂、維生素C、維生素B群 -->
-        <div class="grid-micro" style="margin-top:14px;">
-          <div id="cardSugar" class="micro-card">
+        <!-- 上限管控：糖、鈉 -->
+        <div class="section-kicker">⚠️ 上限管控（控糖・控鈉）</div>
+        <div class="grid-2">
+          <div id="cardSugar" class="micro-card limit-card">
             <div class="micro-head">
               <span>糖（上限）</span>
               <span id="sugarPct">0%</span>
@@ -108,9 +126,23 @@
             <div id="sugarTargetText" class="micro-sub" style="margin-top:4px;">上限 45 g</div>
           </div>
 
+          <div id="cardSodium" class="micro-card limit-card">
+            <div class="micro-head">
+              <span>鈉（上限）</span>
+              <span id="sodiumPct">0%</span>
+            </div>
+            <div id="sumSodium" class="micro-val">0 mg</div>
+            <div class="bar-track"><div id="barSodium" class="bar-fill" style="width:0%;background:var(--sodium-ok)"></div></div>
+            <div id="sodiumTargetText" class="micro-sub" style="margin-top:4px;">上限 2400 mg</div>
+          </div>
+        </div>
+
+        <!-- 達標補充：鈣、鐵、鎂、維生素C、維生素B群 -->
+        <div class="section-kicker">🌿 每日達標補充</div>
+        <div class="grid-micro">
           <div class="micro-card">
             <div class="micro-head">
-              <span>鈣（達標）</span>
+              <span>鈣</span>
               <span id="calciumPct">0%</span>
             </div>
             <div id="sumCalcium" class="micro-val">0 mg</div>
@@ -120,7 +152,7 @@
 
           <div class="micro-card">
             <div class="micro-head">
-              <span>鐵（達標）</span>
+              <span>鐵</span>
               <span id="ironPct">0%</span>
             </div>
             <div id="sumIron" class="micro-val">0 mg</div>
@@ -130,7 +162,7 @@
 
           <div class="micro-card">
             <div class="micro-head">
-              <span>鎂（達標）</span>
+              <span>鎂</span>
               <span id="magnesiumPct">0%</span>
             </div>
             <div id="sumMagnesium" class="micro-val">0 mg</div>
@@ -140,7 +172,7 @@
 
           <div class="micro-card">
             <div class="micro-head">
-              <span>維生素C（達標）</span>
+              <span>維生素C</span>
               <span id="vitcPct">0%</span>
             </div>
             <div id="sumVitC" class="micro-val">0 mg</div>
@@ -150,7 +182,7 @@
 
           <div class="micro-card">
             <div class="micro-head">
-              <span>維生素B群（綜合）</span>
+              <span>維生素B群</span>
               <span id="vitbPct">0%</span>
             </div>
             <div id="sumVitB" class="micro-val">0 %</div>
@@ -166,7 +198,7 @@
       <div class="card">
         <div class="weight-bar">
           <div>
-            <strong>今日體重紀錄</strong>
+            <strong>⚖️ 今日體重紀錄</strong>
             <div id="weightDiffHint" class="muted">尚未填寫今日體重</div>
           </div>
           <div class="weight-input-group">
@@ -185,7 +217,7 @@
     <section id="tab-library" class="tab-panel">
       <div class="card">
         <div class="card-title">
-          <span>我的常吃組合</span>
+          <span>⭐ 我的常吃組合</span>
           <button id="openNewComboBtn" class="btn btn-primary btn-sm">+ 從今日打包組合</button>
         </div>
         <div class="muted" style="margin-bottom:10px;">
@@ -199,7 +231,7 @@
     <section id="tab-trends" class="tab-panel">
       <div class="card">
         <div class="card-title">
-          <span>統計區間</span>
+          <span>📊 統計區間</span>
           <div style="display:flex;gap:6px;">
             <button id="range7Btn" class="btn btn-sm btn-primary">近 7 天</button>
             <button id="range30Btn" class="btn btn-sm">近 30 天</button>
@@ -214,7 +246,7 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>糖、鈣、鐵 每日攝取趨勢</span></div>
+        <div class="card-title"><span>糖、鈉、鈣、鐵 每日攝取趨勢</span></div>
         <div class="chart-box"><canvas id="microChart"></canvas></div>
       </div>
 
@@ -241,7 +273,7 @@
     <section id="tab-settings" class="tab-panel">
       <div class="card">
         <div class="card-title">
-          <span>TDEE 與每日目標試算</span>
+          <span>⚙️ TDEE 與每日目標試算</span>
           <span class="tag">Mifflin-St Jeor + 國人 DRIs</span>
         </div>
         <div class="form-grid">
@@ -312,6 +344,7 @@
           <div><label class="field-label">碳水化合物 (g)</label><input id="goalCarbs" type="number" /></div>
           <div><label class="field-label">脂肪 (g)</label><input id="goalFat" type="number" /></div>
           <div><label class="field-label">糖上限 (g)</label><input id="goalSugar" type="number" /></div>
+          <div><label class="field-label">鈉上限 (mg)</label><input id="goalSodium" type="number" /></div>
           <div><label class="field-label">鈣目標 (mg)</label><input id="goalCalcium" type="number" /></div>
           <div><label class="field-label">鐵目標 (mg)</label><input id="goalIron" type="number" step="0.5" /></div>
           <div><label class="field-label">鎂目標 (mg)</label><input id="goalMagnesium" type="number" /></div>
@@ -326,7 +359,7 @@
       <!-- Google Apps Script 跨裝置同步設定 -->
       <div class="card">
         <div class="card-title">
-          <span>Google Sheets 跨裝置同步 &amp; AI 連線</span>
+          <span>☁️ Google Sheets 跨裝置同步 &amp; AI 連線</span>
           <span id="cloudConfigBadge" class="tag">未設定</span>
         </div>
         <div class="muted" style="margin-bottom:10px;">

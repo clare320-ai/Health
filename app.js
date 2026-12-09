@@ -3,12 +3,13 @@
 
   const STORAGE_KEY = "nutri_tracker_state_v1";
   const CLOUD_KEY = "nutri_tracker_cloud_v1";
+  const THEME_KEY = "nutri_tracker_theme_v1";
 
   const MEALS = [
-    { key: "breakfast", label: "早餐" },
-    { key: "lunch", label: "午餐" },
-    { key: "dinner", label: "晚餐" },
-    { key: "snack", label: "點心" },
+    { key: "breakfast", label: "早餐", icon: "🌅" },
+    { key: "lunch", label: "午餐", icon: "☀️" },
+    { key: "dinner", label: "晚餐", icon: "🌙" },
+    { key: "snack", label: "點心", icon: "🍎" },
   ];
 
   const MACRO_PRESETS = {
@@ -47,7 +48,7 @@
 
   function defaultState() {
     return {
-      entries: [], // {id, date, meal, name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source, deleted?, updatedAt}
+      entries: [], // {id, date, meal, name, grams, kcal, protein, carbs, fat, sugar, sodium, calcium, iron, magnesium, vitaminC, vitaminB, source, deleted?, updatedAt}
       weights: {}, // { "YYYY-MM-DD": { value: 60.5, updatedAt: ms } }
       combos: [], // {id, name, items: [...], updatedAt, deleted?}
       profile: {
@@ -65,6 +66,7 @@
         carbs: 225,
         fat: 60,
         sugar: 45,
+        sodium: 2400,
         calcium: 1000,
         iron: 15,
         magnesium: 320,
@@ -119,6 +121,18 @@
     updateSyncBadge();
   }
 
+  // 主題深淺切換
+  function initTheme() {
+    const saved = localStorage.getItem(THEME_KEY) || "light";
+    applyTheme(saved);
+  }
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(THEME_KEY, theme);
+    const btn = document.getElementById("themeToggleBtn");
+    if (btn) btn.textContent = theme === "dark" ? "☀️" : "🌙";
+  }
+
   // Toast
   let toastTimer = null;
   function showToast(msg) {
@@ -148,8 +162,8 @@
     const g = state.goals;
 
     let kcal = 0, protein = 0, carbs = 0, fat = 0;
-    let sugar = 0, calcium = 0, iron = 0, magnesium = 0, vitC = 0, vitB = 0;
-    let missSugar = 0, missCa = 0, missFe = 0, missMg = 0, missC = 0, missB = 0;
+    let sugar = 0, sodium = 0, calcium = 0, iron = 0, magnesium = 0, vitC = 0, vitB = 0;
+    let missSugar = 0, missNa = 0, missCa = 0, missFe = 0, missMg = 0, missC = 0, missB = 0;
 
     for (const e of entries) {
       kcal += Number(e.kcal) || 0;
@@ -159,6 +173,9 @@
 
       if (e.sugar === null || e.sugar === undefined || e.sugar === "") missSugar++;
       else sugar += Number(e.sugar) || 0;
+
+      if (e.sodium === null || e.sodium === undefined || e.sodium === "") missNa++;
+      else sodium += Number(e.sodium) || 0;
 
       if (e.calcium === null || e.calcium === undefined || e.calcium === "") missCa++;
       else calcium += Number(e.calcium) || 0;
@@ -181,21 +198,22 @@
     carbs = round1(carbs);
     fat = round1(fat);
     sugar = round1(sugar);
+    sodium = Math.round(sodium);
     calcium = Math.round(calcium);
     iron = round1(iron);
     magnesium = Math.round(magnesium);
     vitC = round1(vitC);
     vitB = Math.round(vitB);
 
-    // 熱量圓環
-    const circ = 2 * Math.PI * 56;
+    // 熱量圓環 (r = 61 -> 周長 383.27)
+    const circ = 2 * Math.PI * 61;
     const ratio = g.kcal > 0 ? Math.min(kcal / g.kcal, 1.2) : 0;
     const ring = document.getElementById("kcalRingFg");
     ring.style.strokeDashoffset = circ * (1 - Math.min(ratio, 1));
     ring.classList.toggle("over", kcal > g.kcal);
 
     document.getElementById("sumKcal").textContent = kcal;
-    document.getElementById("sumKcalSub").textContent = `目標 ${g.kcal} kcal`;
+    document.getElementById("sumKcalSub").textContent = `目標 ${g.kcal}`;
     const remain = g.kcal - kcal;
     document.getElementById("sumKcalRemain").textContent = remain >= 0 ? `剩餘 ${remain}` : `超出 ${Math.abs(remain)}`;
 
@@ -220,21 +238,33 @@
     barSugar.style.background = sugarOver ? "var(--sugar)" : "var(--sugar-ok)";
     document.getElementById("cardSugar").classList.toggle("warn", sugarOver);
 
-    // 2. 鈣
+    // 2. 鈉（上限警示）
+    const naTarget = g.sodium || 2400;
+    const naPct = naTarget > 0 ? Math.round((sodium / naTarget) * 100) : 0;
+    const naOver = sodium > naTarget;
+    document.getElementById("sumSodium").textContent = `${sodium} mg`;
+    document.getElementById("sodiumPct").textContent = `${naPct}%`;
+    document.getElementById("sodiumTargetText").textContent = naOver ? `已超標（上限 ${naTarget} mg）` : `上限 ${naTarget} mg`;
+    const barSodium = document.getElementById("barSodium");
+    barSodium.style.width = `${Math.min(100, naPct)}%`;
+    barSodium.style.background = naOver ? "var(--sodium)" : "var(--sodium-ok)";
+    document.getElementById("cardSodium").classList.toggle("warn", naOver);
+
+    // 3. 鈣
     const caPct = g.calcium > 0 ? Math.round((calcium / g.calcium) * 100) : 0;
     document.getElementById("sumCalcium").textContent = `${calcium} mg`;
     document.getElementById("calciumPct").textContent = `${caPct}%`;
     document.getElementById("calciumTargetText").textContent = `目標 ${g.calcium} mg`;
     document.getElementById("barCalcium").style.width = `${Math.min(100, caPct)}%`;
 
-    // 3. 鐵
+    // 4. 鐵
     const fePct = g.iron > 0 ? Math.round((iron / g.iron) * 100) : 0;
     document.getElementById("sumIron").textContent = `${iron} mg`;
     document.getElementById("ironPct").textContent = `${fePct}%`;
     document.getElementById("ironTargetText").textContent = `目標 ${g.iron} mg`;
     document.getElementById("barIron").style.width = `${Math.min(100, fePct)}%`;
 
-    // 4. 鎂
+    // 5. 鎂
     const mgTarget = g.magnesium || 320;
     const mgPct = mgTarget > 0 ? Math.round((magnesium / mgTarget) * 100) : 0;
     document.getElementById("sumMagnesium").textContent = `${magnesium} mg`;
@@ -242,7 +272,7 @@
     document.getElementById("magnesiumTargetText").textContent = `目標 ${mgTarget} mg`;
     document.getElementById("barMagnesium").style.width = `${Math.min(100, mgPct)}%`;
 
-    // 5. 維生素C
+    // 6. 維生素C
     const cTarget = g.vitaminC || 100;
     const cPct = cTarget > 0 ? Math.round((vitC / cTarget) * 100) : 0;
     document.getElementById("sumVitC").textContent = `${vitC} mg`;
@@ -250,7 +280,7 @@
     document.getElementById("vitcTargetText").textContent = `目標 ${cTarget} mg`;
     document.getElementById("barVitC").style.width = `${Math.min(100, cPct)}%`;
 
-    // 6. 維生素B群 (%DRI)
+    // 7. 維生素B群 (%DRI)
     const bTarget = g.vitaminB || 100;
     const bPct = bTarget > 0 ? Math.round((vitB / bTarget) * 100) : 0;
     document.getElementById("sumVitB").textContent = `${vitB} %`;
@@ -260,9 +290,10 @@
 
     // 缺漏提示（相容舊紀錄）
     const noticeEl = document.getElementById("missingMicroNotice");
-    if (missSugar || missCa || missFe || missMg || missC || missB) {
+    if (missSugar || missNa || missCa || missFe || missMg || missC || missB) {
       const parts = [];
       if (missSugar) parts.push(`糖缺 ${missSugar} 筆`);
+      if (missNa) parts.push(`鈉缺 ${missNa} 筆`);
       if (missCa) parts.push(`鈣缺 ${missCa} 筆`);
       if (missFe) parts.push(`鐵缺 ${missFe} 筆`);
       if (missMg) parts.push(`鎂缺 ${missMg} 筆`);
@@ -312,14 +343,16 @@
       const list = entries.filter((e) => e.meal === meal.key);
       const sumK = Math.round(list.reduce((s, e) => s + (Number(e.kcal) || 0), 0));
       const sumP = round1(list.reduce((s, e) => s + (Number(e.protein) || 0), 0));
+      const sumNa = Math.round(list.reduce((s, e) => s + (Number(e.sodium) || 0), 0));
 
       const card = document.createElement("div");
       card.className = "card meal-card";
       card.innerHTML = `
         <div class="meal-header">
-          <div>
-            <span class="meal-title">${meal.label}</span>
-            <span class="meal-meta">${sumK} kcal · 蛋白質 ${sumP}g</span>
+          <div class="meal-title-wrap">
+            <span class="meal-title">${meal.icon} ${meal.label}</span>
+            <span class="meal-kcal-pill">🔥 ${sumK} kcal</span>
+            <span class="meal-meta">蛋白質 ${sumP}g · 鈉 ${sumNa}mg</span>
           </div>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-sm" data-copy-yesterday="${meal.key}" title="複製昨日同餐">複製昨日</button>
@@ -344,13 +377,17 @@
                 <span class="tag tag-ai">${escapeHtml(e.source || "AI")}</span>
               </div>
               <div class="entry-sub">
-                <strong>${Math.round(e.kcal)} kcal</strong> ·
-                蛋白質 ${e.protein}g / 碳水 ${e.carbs}g / 脂肪 ${e.fat}g<br/>
-                糖 ${fmtVal(e.sugar, "g")} · 鈣 ${fmtVal(e.calcium, "mg")} · 鐵 ${fmtVal(e.iron, "mg")} ·
-                鎂 ${fmtVal(e.magnesium, "mg")} · 維生素C ${fmtVal(e.vitaminC, "mg")} · 維生素B群 ${fmtVal(e.vitaminB, "%")}
+                蛋白質 ${e.protein}g · 碳水 ${e.carbs}g · 脂肪 ${e.fat}g · 糖 ${fmtVal(e.sugar, "g")} · 鈉 ${fmtVal(e.sodium, "mg")}<br/>
+                鈣 ${fmtVal(e.calcium, "mg")} · 鐵 ${fmtVal(e.iron, "mg")} · 鎂 ${fmtVal(e.magnesium, "mg")} · 維生素C ${fmtVal(e.vitaminC, "mg")} · 維生素B群 ${fmtVal(e.vitaminB, "%")}
               </div>
             </div>
-            <button class="btn btn-sm btn-danger" data-del-entry="${e.id}" aria-label="刪除">✕</button>
+            <div class="entry-right">
+              <div class="entry-kcal-badge">
+                <span class="entry-kcal-num">${Math.round(e.kcal)}</span>
+                <span class="entry-kcal-unit">kcal</span>
+              </div>
+              <button class="btn btn-sm btn-danger" data-del-entry="${e.id}" aria-label="刪除">✕</button>
+            </div>
           `;
           listEl.appendChild(row);
         }
@@ -423,7 +460,7 @@
     const btn = document.getElementById("aiEstimateBtn");
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "聯網查詢中...";
+    btn.textContent = "查詢估算中...";
 
     try {
       const res = await callGasApi({ action: "ai_estimate", prompt });
@@ -440,6 +477,7 @@
         carbs: round1(it.carbs) ?? 0,
         fat: round1(it.fat) ?? 0,
         sugar: it.sugar === null || it.sugar === undefined ? null : round1(it.sugar),
+        sodium: it.sodium === null || it.sodium === undefined ? null : Math.round(Number(it.sodium)),
         calcium: it.calcium === null || it.calcium === undefined ? null : round1(it.calcium),
         iron: it.iron === null || it.iron === undefined ? null : round2(it.iron),
         magnesium: it.magnesium === null || it.magnesium === undefined ? null : round1(it.magnesium),
@@ -458,7 +496,7 @@
   }
 
   function renderAiPreviewModal(prompt) {
-    document.getElementById("aiPreviewMeta").textContent = `查詢內容：「${prompt}」 — 以下為 AI 聯網查詢與估算結果，可直接微調數字或移除項目：`;
+    document.getElementById("aiPreviewMeta").textContent = `查詢內容：「${prompt}」 — 以下為 AI 查詢與估算結果，可直接微調數字或移除項目：`;
 
     const srcEl = document.getElementById("aiPreviewSources");
     if (aiDraftSources.length > 0) {
@@ -491,6 +529,7 @@
           <div><label class="field-label">碳水(g)</label><input type="number" step="0.1" value="${it.carbs}" data-ai-field="carbs" data-idx="${idx}" /></div>
           <div><label class="field-label">脂肪(g)</label><input type="number" step="0.1" value="${it.fat}" data-ai-field="fat" data-idx="${idx}" /></div>
           <div><label class="field-label">糖(g)</label><input type="number" step="0.1" value="${it.sugar ?? ""}" data-ai-field="sugar" data-idx="${idx}" /></div>
+          <div><label class="field-label">鈉(mg)</label><input type="number" step="1" value="${it.sodium ?? ""}" data-ai-field="sodium" data-idx="${idx}" /></div>
           <div><label class="field-label">鈣(mg)</label><input type="number" step="0.1" value="${it.calcium ?? ""}" data-ai-field="calcium" data-idx="${idx}" /></div>
           <div><label class="field-label">鐵(mg)</label><input type="number" step="0.1" value="${it.iron ?? ""}" data-ai-field="iron" data-idx="${idx}" /></div>
           <div><label class="field-label">鎂(mg)</label><input type="number" step="0.1" value="${it.magnesium ?? ""}" data-ai-field="magnesium" data-idx="${idx}" /></div>
@@ -536,7 +575,7 @@
       row.style.marginBottom = "8px";
       row.innerHTML = `
         <div class="entry-main">
-          <div class="entry-name">${escapeHtml(c.name)} <span class="muted">(${c.items.length} 項 · ${totalK} kcal)</span></div>
+          <div class="entry-name">${escapeHtml(c.name)} <span class="meal-kcal-pill">🔥 ${totalK} kcal</span></div>
           <div class="entry-sub">${c.items.map((i) => `${escapeHtml(i.name)} ${i.grams}g`).join("、")}</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -591,17 +630,19 @@
     const kcalArr = [];
     const weightArr = [];
     const sugarArr = [];
+    const sodiumArr = [];
     const caArr = [];
     const feArr = [];
     const mgArr = [];
     const vitCArr = [];
     const vitBArr = [];
-    let loggedDays = 0, sugarOverDays = 0, totalKcal = 0;
+    let loggedDays = 0, sugarOverDays = 0, sodiumOverDays = 0, totalKcal = 0;
 
     for (const d of dates) {
       const list = getDayEntries(d);
       const k = Math.round(list.reduce((s, e) => s + (Number(e.kcal) || 0), 0));
       const sg = round1(list.reduce((s, e) => s + (Number(e.sugar) || 0), 0));
+      const na = Math.round(list.reduce((s, e) => s + (Number(e.sodium) || 0), 0));
       const ca = Math.round(list.reduce((s, e) => s + (Number(e.calcium) || 0), 0));
       const fe = round1(list.reduce((s, e) => s + (Number(e.iron) || 0), 0));
       const mg = Math.round(list.reduce((s, e) => s + (Number(e.magnesium) || 0), 0));
@@ -610,6 +651,7 @@
 
       kcalArr.push(k);
       sugarArr.push(sg);
+      sodiumArr.push(na);
       caArr.push(ca);
       feArr.push(fe);
       mgArr.push(mg);
@@ -621,6 +663,7 @@
         loggedDays++;
         totalKcal += k;
         if (sg > state.goals.sugar) sugarOverDays++;
+        if (na > (state.goals.sodium || 2400)) sodiumOverDays++;
       }
     }
 
@@ -643,10 +686,10 @@
         <div class="micro-val">${weightDelta}</div>
         <div class="micro-sub">共 ${validWeights.length} 筆體重</div>
       </div>
-      <div class="micro-card ${sugarOverDays > 0 ? "warn" : ""}">
-        <div class="micro-head"><span>糖超標天數</span></div>
-        <div class="micro-val">${sugarOverDays} 天</div>
-        <div class="micro-sub">上限 ${state.goals.sugar} g</div>
+      <div class="micro-card ${sugarOverDays > 0 || sodiumOverDays > 0 ? "warn" : ""}">
+        <div class="micro-head"><span>糖／鈉超標天數</span></div>
+        <div class="micro-val">糖 ${sugarOverDays} 天 · 鈉 ${sodiumOverDays} 天</div>
+        <div class="micro-sub">上限 ${state.goals.sugar}g / ${state.goals.sodium || 2400}mg</div>
       </div>
     `;
 
@@ -663,16 +706,16 @@
           {
             label: "攝取熱量 (kcal)",
             data: kcalArr,
-            backgroundColor: "rgba(27, 107, 83, 0.55)",
-            borderRadius: 6,
+            backgroundColor: "rgba(16, 185, 129, 0.55)",
+            borderRadius: 8,
             yAxisID: "y",
           },
           {
             label: "體重 (kg)",
             data: weightArr,
             type: "line",
-            borderColor: "#dc2626",
-            backgroundColor: "#dc2626",
+            borderColor: "#ea580c",
+            backgroundColor: "#ea580c",
             spanGaps: true,
             tension: 0.25,
             yAxisID: "y1",
@@ -698,6 +741,7 @@
         datasets: [
           { label: "糖 (g)", data: sugarArr, borderColor: "#dc2626", tension: 0.25, yAxisID: "y" },
           { label: "鐵 (mg)", data: feArr, borderColor: "#b45309", tension: 0.25, yAxisID: "y" },
+          { label: "鈉 (mg)", data: sodiumArr, borderColor: "#e11d48", borderDash: [4, 4], tension: 0.25, yAxisID: "y1" },
           { label: "鈣 (mg)", data: caArr, borderColor: "#0284c7", tension: 0.25, yAxisID: "y1" },
         ],
       },
@@ -706,7 +750,7 @@
         maintainAspectRatio: false,
         scales: {
           y: { position: "left", title: { display: true, text: "糖(g) / 鐵(mg)" } },
-          y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "鈣(mg)" } },
+          y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "鈉 / 鈣 (mg)" } },
         },
       },
     });
@@ -753,6 +797,7 @@
     const fat = Math.round((targetKcal * preset.f) / 9);
     const carbs = Math.round((targetKcal * preset.c) / 4);
     const sugar = Math.round((targetKcal * 0.1) / 4);
+    const sodium = 2400;
     const calcium = 1000;
     const iron = sex === "male" ? 10 : 15;
     const magnesium = sex === "male" ? 380 : 320;
@@ -762,11 +807,11 @@
     document.getElementById("tdeeCalcSummary").textContent =
       `BMR 基礎代謝：${bmr} kcal ｜ TDEE 每日總消耗：${tdee} kcal ｜ 建議攝取：${targetKcal} kcal`;
     document.getElementById("tdeeCalcDetail").textContent =
-      `建議目標：蛋白質 ${protein}g · 碳水 ${carbs}g · 脂肪 ${fat}g ｜ 糖上限 ${sugar}g · 鈣 ${calcium}mg · 鐵 ${iron}mg · 鎂 ${magnesium}mg · 維生素C ${vitaminC}mg · 維生素B群 ${vitaminB}%`;
+      `建議目標：蛋白質 ${protein}g · 碳水 ${carbs}g · 脂肪 ${fat}g ｜ 糖上限 ${sugar}g · 鈉上限 ${sodium}mg · 鈣 ${calcium}mg · 鐵 ${iron}mg · 鎂 ${magnesium}mg · 維生素C ${vitaminC}mg · 維生素B群 ${vitaminB}%`;
 
     return {
       profile: { sex, age, height, weight, activity, goalMode, macroPreset: presetKey },
-      goals: { kcal: targetKcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB },
+      goals: { kcal: targetKcal, protein, carbs, fat, sugar, sodium, calcium, iron, magnesium, vitaminC, vitaminB },
     };
   }
 
@@ -787,6 +832,7 @@
     document.getElementById("goalCarbs").value = g.carbs;
     document.getElementById("goalFat").value = g.fat;
     document.getElementById("goalSugar").value = g.sugar;
+    document.getElementById("goalSodium").value = g.sodium ?? 2400;
     document.getElementById("goalCalcium").value = g.calcium;
     document.getElementById("goalIron").value = g.iron;
     document.getElementById("goalMagnesium").value = g.magnesium ?? 320;
@@ -901,7 +947,7 @@
 
   function exportEntriesCsv() {
     const rows = [
-      ["日期", "餐別", "食物名稱", "克數(g)", "熱量(kcal)", "蛋白質(g)", "碳水(g)", "脂肪(g)", "糖(g)", "鈣(mg)", "鐵(mg)", "鎂(mg)", "維生素C(mg)", "維生素B群(%DRI)", "來源"],
+      ["日期", "餐別", "食物名稱", "克數(g)", "熱量(kcal)", "蛋白質(g)", "碳水(g)", "脂肪(g)", "糖(g)", "鈉(mg)", "鈣(mg)", "鐵(mg)", "鎂(mg)", "維生素C(mg)", "維生素B群(%DRI)", "來源"],
     ];
     const mealMap = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "點心" };
     state.entries
@@ -918,6 +964,7 @@
           e.carbs,
           e.fat,
           e.sugar ?? "",
+          e.sodium ?? "",
           e.calcium ?? "",
           e.iron ?? "",
           e.magnesium ?? "",
@@ -961,6 +1008,19 @@
   }
 
   function bindEvents() {
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      const curr = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(curr === "dark" ? "light" : "dark");
+    });
+
+    document.querySelectorAll(".example-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        const inp = document.getElementById("aiPromptInput");
+        inp.value = pill.dataset.example;
+        inp.focus();
+      });
+    });
+
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
@@ -1035,6 +1095,7 @@
           carbs: round1(it.carbs) ?? 0,
           fat: round1(it.fat) ?? 0,
           sugar: it.sugar === null || it.sugar === "" ? null : round1(it.sugar),
+          sodium: it.sodium === null || it.sodium === "" ? null : Math.round(Number(it.sodium)),
           calcium: it.calcium === null || it.calcium === "" ? null : round1(it.calcium),
           iron: it.iron === null || it.iron === "" ? null : round2(it.iron),
           magnesium: it.magnesium === null || it.magnesium === "" ? null : round1(it.magnesium),
@@ -1078,8 +1139,8 @@
       state.combos.push({
         id: `combo_${uid()}`,
         name,
-        items: items.map(({ name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source }) => ({
-          name, grams, kcal, protein, carbs, fat, sugar, calcium, iron, magnesium, vitaminC, vitaminB, source,
+        items: items.map(({ name, grams, kcal, protein, carbs, fat, sugar, sodium, calcium, iron, magnesium, vitaminC, vitaminB, source }) => ({
+          name, grams, kcal, protein, carbs, fat, sugar, sodium, calcium, iron, magnesium, vitaminC, vitaminB, source,
         })),
         deleted: false,
         updatedAt: Date.now(),
@@ -1159,6 +1220,7 @@
         carbs: Number(document.getElementById("goalCarbs").value) || 200,
         fat: Number(document.getElementById("goalFat").value) || 60,
         sugar: Number(document.getElementById("goalSugar").value) || 45,
+        sodium: Number(document.getElementById("goalSodium").value) || 2400,
         calcium: Number(document.getElementById("goalCalcium").value) || 1000,
         iron: Number(document.getElementById("goalIron").value) || 15,
         magnesium: Number(document.getElementById("goalMagnesium").value) || 320,
@@ -1194,6 +1256,7 @@
   }
 
   // 啟動
+  initTheme();
   bindEvents();
   renderToday();
   renderSettings();
